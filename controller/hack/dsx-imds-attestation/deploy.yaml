@@ -51,6 +51,10 @@ spec:
             runAsGroup: 65532
             runAsNonRoot: true
             runAsUser: 65532
+            # The spire-server namespace enforces the restricted Pod Security
+            # Standard, which admits no pod without this.
+            seccompProfile:
+              type: RuntimeDefault
 ---
 apiVersion: v1
 kind: Service
