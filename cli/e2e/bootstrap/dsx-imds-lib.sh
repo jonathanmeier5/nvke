@@ -7,8 +7,12 @@
 # Source it; it defines functions only.
 #
 # The caller sets REPO_ROOT, CLI_DIR, GO, SIM_STATE_DIR, SPIRE_TRUST_DOMAIN,
-# DSX_IMDS_SOURCE_DIR, DSX_IMDS_FIXTURE_DIR and DSX_IMDS_NODE_IMAGE, and
-# defines log, fail and dockerhub_build_args.
+# DSX_IMDS_FIXTURE_DIR and DSX_IMDS_NODE_IMAGE, and defines log, fail and
+# dockerhub_build_args.
+#
+# Both attestor plugins are stubs built from this repository, not the shipped
+# ones: see controller/hack/dsx-imds-attestation/README.md. What they stand in
+# for, and what covers the real agent instead, is recorded there.
 #
 # Five pieces have to agree for a worker to attest:
 #
@@ -28,6 +32,8 @@
 # externalTrafficPolicy: Local, which is what keeps the caller IP intact.
 
 # The images this builds from the fixture the Tilt provider also drives.
+# Both carry stub plugins; the tags keep the shipped names so the release
+# fixture and the chart values do not have to know the difference.
 DSX_IMDS_SERVER_IMAGE="${DSX_IMDS_SERVER_IMAGE:-dsx-imds-node-attestor-server:nvkectl-e2e}"
 DSX_IMDS_MOCK_IMAGE="${DSX_IMDS_MOCK_IMAGE:-dsx-imds-attestation-mock:nvkectl-e2e}"
 # The mock's defaults, which decide the tenant in the SPIRE agent ID.
@@ -36,21 +42,15 @@ DSX_IMDS_ISSUER="${DSX_IMDS_ISSUER:-https://ds9.dsx.nvid.id}"
 DSX_IMDS_NODE_PORT="${DSX_IMDS_NODE_PORT:-30445}"
 DSX_IMDS_JWKS_URL="http://dsx-imds-attestation-mock.spire-server.svc.cluster.local:8080/.well-known/jwks.json"
 
-# dsx_imds_require_source fails unless DSX_IMDS_SOURCE_DIR holds a
-# nvidia-workload-identity checkout. Its module is named dsx-identity rather
-# than its repository URL, so `go install` cannot fetch it and the plugins can
-# only be built from a local clone.
-dsx_imds_require_source() {
-  [ -n "${DSX_IMDS_SOURCE_DIR}" ] ||
-    fail "dsxImds attestation needs NVKECTL_E2E_DSX_IMDS_SOURCE_DIR" \
-      "clone https://github.com/dsx-ai-factory/nvidia-workload-identity and point it there, or set NVKECTL_E2E_SELF_ADOPT_ATTESTATION=tpm"
-  [ -f "${DSX_IMDS_SOURCE_DIR}/go.mod" ] ||
-    fail "${DSX_IMDS_SOURCE_DIR} is not a nvidia-workload-identity checkout (no go.mod)"
-  grep -q '^module dsx-identity' "${DSX_IMDS_SOURCE_DIR}/go.mod" ||
-    fail "${DSX_IMDS_SOURCE_DIR}/go.mod is not the dsx-identity module"
+# dsx_imds_require_fixture fails unless the in-repo attestation fixture is
+# present. Both plugins build from this repository, so a run needs no second
+# checkout.
+dsx_imds_require_fixture() {
   [ -d "${DSX_IMDS_FIXTURE_DIR}" ] ||
     fail "the dsx-imds attestation fixture is missing: ${DSX_IMDS_FIXTURE_DIR}"
-  log "dsx_imds attestation: plugins from ${DSX_IMDS_SOURCE_DIR}"
+  [ -d "${DSX_IMDS_FIXTURE_DIR}/stub-agent" ] && [ -d "${DSX_IMDS_FIXTURE_DIR}/stub-server" ] ||
+    fail "the dsx-imds attestation fixture has no stub plugins: ${DSX_IMDS_FIXTURE_DIR}"
+  log "dsx_imds attestation: stub plugins from ${DSX_IMDS_FIXTURE_DIR}"
 }
 
 # dsx_imds_build_agent_plugin builds the agent plugin the node image bakes in.
@@ -58,24 +58,25 @@ dsx_imds_require_source() {
 dsx_imds_build_agent_plugin() {
   DSX_IMDS_AGENT_PLUGIN="${CLI_DIR}/.local/dsx-imds/dsx-imds-node-attestor-agent"
   mkdir -p "$(dirname "${DSX_IMDS_AGENT_PLUGIN}")"
-  log "building the dsx_imds agent plugin"
+  log "building the dsx_imds stub agent plugin"
   (
-    cd "${DSX_IMDS_SOURCE_DIR}" &&
-      CGO_ENABLED=0 GOOS=linux "${GO}" build -o "${DSX_IMDS_AGENT_PLUGIN}" ./cmd/dsx-imds-node-attestor-agent
-  ) || fail "could not build the dsx_imds agent plugin from ${DSX_IMDS_SOURCE_DIR}"
+    cd "${REPO_ROOT}/controller" &&
+      CGO_ENABLED=0 GOOS=linux "${GO}" build -o "${DSX_IMDS_AGENT_PLUGIN}" ./hack/dsx-imds-attestation/stub-agent
+  ) || fail "could not build the dsx_imds stub agent plugin"
   [ -x "${DSX_IMDS_AGENT_PLUGIN}" ] || fail "the dsx_imds agent plugin is not executable"
 }
 
 # dsx_imds_build_images builds the server plugin and mock images into
 # containerd, where the site's nodes import them from.
 dsx_imds_build_images() {
-  log "building the dsx_imds server plugin image ${DSX_IMDS_SERVER_IMAGE}"
+  local mirror_args=()
+  log "building the dsx_imds stub server plugin image ${DSX_IMDS_SERVER_IMAGE}"
+  mapfile -t mirror_args < <(dockerhub_build_args "${DSX_IMDS_FIXTURE_DIR}/Dockerfile.server")
   nerdctl build --file "${DSX_IMDS_FIXTURE_DIR}/Dockerfile.server" \
-    --tag "${DSX_IMDS_SERVER_IMAGE}" "${DSX_IMDS_SOURCE_DIR}" >/dev/null ||
+    --tag "${DSX_IMDS_SERVER_IMAGE}" "${mirror_args[@]}" "${REPO_ROOT}" >/dev/null ||
     fail "could not build ${DSX_IMDS_SERVER_IMAGE}"
 
   log "building the dsx_imds mock image ${DSX_IMDS_MOCK_IMAGE}"
-  local mirror_args=()
   mapfile -t mirror_args < <(dockerhub_build_args "${DSX_IMDS_FIXTURE_DIR}/Dockerfile.mock")
   nerdctl build --file "${DSX_IMDS_FIXTURE_DIR}/Dockerfile.mock" \
     --tag "${DSX_IMDS_MOCK_IMAGE}" "${mirror_args[@]}" "${REPO_ROOT}" >/dev/null ||

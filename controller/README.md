@@ -286,8 +286,7 @@ too (see below):
 ```json
 {
   "providers": ["capi_core", "launchlayer", "dsx-imds-attestation"],
-  "capll_source_dir": "../../cluster-api-provider-launchlayer",
-  "dsx_imds_attestation_source_dir": "../../nvidia-workload-identity"
+  "capll_source_dir": "../../cluster-api-provider-launchlayer"
 }
 ```
 

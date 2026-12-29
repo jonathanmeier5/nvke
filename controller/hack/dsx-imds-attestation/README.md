@@ -1,13 +1,36 @@
 # DSX IMDS node-attestation fixture
 
 This directory contains the built-in NVKE Tilt provider for local `dsx_imds`
-node attestation. It owns the local IMDS and JWKS fixture plus the Tilt wiring
-that builds the real SPIRE plugins from a local
-[NVIDIA Workload Identity](https://github.com/dsx-ai-factory/nvidia-workload-identity)
-checkout.
+node attestation, and the same fixture the bootstrap end-to-end suite uses. It
+owns the local IMDS and JWKS mock and **stub** SPIRE attestor plugins.
 
-Clone the public source, then enable the provider and set its local checkout
-path in `tilt_config.json`:
+## The plugins here are stubs
+
+`stub-agent/` and `stub-server/` are not the shipped plugins. The shipped agent
+comes from
+[NVIDIA Workload Identity](https://github.com/dsx-ai-factory/nvidia-workload-identity),
+which NVKR builds at the commit its catalog pins and bakes into the node disk
+images; the server plugin belongs to the DSX identity plane and ships in no
+NVKE release at all.
+
+Stubs are what let this fixture run from one checkout, on every pull request.
+What each side is worth:
+
+| | Covered here | Not covered here |
+|---|---|---|
+| NVKE wiring | the attestation method recorded on each node, the `dsx_imds` block and checksum in `agent.conf`, the SPIRE parent ID the controller predicts, routing that keeps a worker's address intact to the mock | — |
+| Shipped agent | — | that the real binary loads under `spire-agent` and attests. Only a test against the NVKR-built artifact can say that. |
+
+The stub agent speaks the shipped protocol exactly: one GET of the metadata
+endpoint, whose body is the payload. The stub server verifies the token rather
+than trusting it -- signature against the mock's published JWKS, issuer,
+audience and expiry -- and derives the agent ID the way the shipped plugin
+does. A stub that accepted any payload would make the suite's assertion on the
+agent ID prove only that the fixture ran.
+
+## Tilt
+
+Enable the provider in `tilt_config.json`. No second checkout is needed:
 
 ```json
 {
@@ -18,12 +41,11 @@ path in `tilt_config.json`:
     "nico",
     "dsx-imds-attestation"
   ],
-  "dsx_imds_attestation_source_dir": "../../nvidia-workload-identity",
   "node_image_attestation_method": "dsxImds"
 }
 ```
 
-The provider builds both plugins, installs the agent plugin in the local CAPD
+The provider builds both stub plugins, installs the agent plugin in the local CAPD
 node image, deploys this fixture, configures the server plugin through the
 SPIRE chart, and configures CWE's new-node attestation default and
 metadata endpoint. Tilt's default attestation mode remains unchanged unless

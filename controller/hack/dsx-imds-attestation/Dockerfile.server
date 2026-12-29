@@ -1,21 +1,23 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
+#
+# The stub DSX IMDS server node attestor, for the bootstrap end-to-end suite.
+# See stub-server/main.go for why this is a stub and what it still verifies.
+# Build from the repository root, as Dockerfile.mock is.
 
-ARG BUILDER_IMAGE=golang:1.27.5
-FROM --platform=$BUILDPLATFORM ${BUILDER_IMAGE} AS builder
-
-WORKDIR /workspace
-COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY internal/ ./internal/
-COPY cmd/dsx-imds-node-attestor-server/ ./cmd/dsx-imds-node-attestor-server/
+ARG BASE_REGISTRY=docker.io
+FROM ${BASE_REGISTRY}/golang:1.27.5 AS builder
+ENV GOPROXY=https://proxy.golang.org|direct
 ARG TARGETOS
 ARG TARGETARCH
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -o /out/dsx-imds-node-attestor-server ./cmd/dsx-imds-node-attestor-server
+WORKDIR /workspace
+COPY . /workspace
+WORKDIR /workspace/controller
+RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
+    go build -mod=readonly -o /out/dsx-imds-node-attestor-server ./hack/dsx-imds-attestation/stub-server
 
+# The SPIRE chart's init container copies the binary out of this image, so it
+# carries the plugin and nothing else.
 FROM scratch
 COPY --from=builder /out/dsx-imds-node-attestor-server \
     /opt/spire/plugins/dsx-imds-node-attestor-server

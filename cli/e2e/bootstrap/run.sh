@@ -223,7 +223,6 @@ case "${SELF_ADOPT_ATTESTATION}" in
     exit 1
     ;;
 esac
-DSX_IMDS_SOURCE_DIR="${NVKECTL_E2E_DSX_IMDS_SOURCE_DIR:-$(dirname "${REPO_ROOT}")/nvidia-workload-identity}"
 DSX_IMDS_FIXTURE_DIR="${REPO_ROOT}/controller/hack/dsx-imds-attestation"
 DSX_IMDS_NODE_IMAGE="${NVKECTL_E2E_DSX_IMDS_NODE_IMAGE:-cwe-capd-kindest-node:dsx-imds}"
 # nico-sim's workers run the image the fake nodes are built from. Under
@@ -1469,7 +1468,7 @@ if [ "${SELF_ADOPT}" = 1 ]; then
 
   # Before nico-sim, which creates the workers from SIM_NODE_IMAGE.
   if [ "${SELF_ADOPT_ATTESTATION}" = dsxImds ]; then
-    dsx_imds_require_source
+    dsx_imds_require_fixture
     dsx_imds_build_agent_plugin
     dsx_imds_build_node_image
     dsx_imds_build_images

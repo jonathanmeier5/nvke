@@ -12,23 +12,16 @@ DSX_IMDS_MOCK_JWKS_URL = (
 DSX_IMDS_NODE_PORT = 30445
 
 def register(ctx):
-    source_dir = ctx.cfg.get("dsx_imds_attestation_source_dir", "")
-    if source_dir == "":
-        fail("dsx-imds-attestation requires tilt_config.json field dsx_imds_attestation_source_dir")
-    if not source_dir.startswith("/"):
-        source_dir = os.path.abspath(os.path.join(ctx.main_dir, source_dir))
-    if not os.path.exists(os.path.join(source_dir, "go.mod")):
-        fail("dsx_imds_attestation_source_dir does not contain a nvidia-workload-identity checkout: %s" % source_dir)
-
+    # Both plugins are stubs built from this repository. See README.md.
     fixture_dir = ctx.provider_dir
+    nke_repo_root = os.path.abspath(os.path.join(ctx.main_dir, ".."))
     output_dir = os.path.join(ctx.main_dir, ".local", "dsx-imds-attestation")
     agent_plugin = os.path.join(output_dir, "dsx-imds-node-attestor-agent")
     plugin_source_deps = [
-        os.path.join(source_dir, "go.mod"),
-        os.path.join(source_dir, "go.sum"),
-        os.path.join(source_dir, "cmd", "dsx-imds-node-attestor-agent"),
-        os.path.join(source_dir, "cmd", "dsx-imds-node-attestor-server"),
-        os.path.join(source_dir, "internal"),
+        os.path.join(ctx.main_dir, "go.mod"),
+        os.path.join(ctx.main_dir, "go.sum"),
+        os.path.join(fixture_dir, "stub-agent"),
+        os.path.join(fixture_dir, "stub-server"),
     ]
 
     local_resource(
@@ -38,8 +31,8 @@ def register(ctx):
           set -euo pipefail
           mkdir -p "%s"
           cd "%s"
-          CGO_ENABLED=0 GOOS=linux GOARCH=%s go build -o "%s" ./cmd/dsx-imds-node-attestor-agent
-        """ % (output_dir, source_dir, _docker_goarch(), agent_plugin)],
+          CGO_ENABLED=0 GOOS=linux GOARCH=%s go build -o "%s" ./hack/dsx-imds-attestation/stub-agent
+        """ % (output_dir, ctx.main_dir, _docker_goarch(), agent_plugin)],
         deps=plugin_source_deps,
         allow_parallel=True,
     )
@@ -58,7 +51,7 @@ def register(ctx):
             _docker_goarch(),
             DSX_IMDS_SERVER_IMAGE,
             os.path.join(fixture_dir, "Dockerfile.server"),
-            source_dir,
+            nke_repo_root,
             ctx.kind_cluster_name,
             DSX_IMDS_SERVER_IMAGE,
         )],
@@ -68,7 +61,6 @@ def register(ctx):
         allow_parallel=True,
     )
 
-    nke_repo_root = os.path.abspath(os.path.join(ctx.main_dir, ".."))
     custom_build(
         ref=DSX_IMDS_MOCK_IMAGE,
         command=["bash", "-c", """
